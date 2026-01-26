@@ -10,6 +10,8 @@ It was created to demonstrate:
 
 INSTALL
 This project requires Python 3.9+ and PySide6.
+Install PySide6:
+  pip install pyside6
 
 HOW TO PLAY
 1. Choose the number of players (2–4)
