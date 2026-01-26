@@ -413,6 +413,7 @@ class SnakesAndLaddersApp(QWidget):
     def show_game_board(self):
         """Display the game board with player configuration"""
         self.game_board = GridApp(self.player_config)
+        self.game_board.resize(1000, 900)
         self.game_board.show()
         self.close()
 
