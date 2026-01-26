@@ -9,8 +9,8 @@ It was created to demonstrate:
 5. Players roll a dice, move across a 10×10 board, and encounter snakes that move them backward and ladders that move them forward.
 
 INSTALL:  
-This project requires Python 3.9+ and PySide6.
-Install PySide6:
+This project requires Python 3.9+ and PySide6.  
+Install PySide6:  
   pip install pyside6
 
 HOW TO PLAY:
