@@ -3,10 +3,11 @@
 import sys
 from PySide6.QtWidgets import (
     QApplication, QWidget, QGridLayout, QFrame, QLabel, QDialog, 
-    QVBoxLayout, QHBoxLayout, QSpinBox, QColorDialog, QPushButton
+    QVBoxLayout, QHBoxLayout, QSpinBox, QColorDialog, QPushButton, QMessageBox
 )
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QPainterPath
+from GameLogic import GameController
 
 class PlayerSetupDialog(QDialog):
     """Dialog for selecting number of players and their piece colors"""
@@ -240,13 +241,45 @@ class GridApp(QWidget):
     def __init__(self, player_config=None):
         super().__init__()
         self.player_config = player_config or {}
+        self.game = GameController(len(self.player_config))
+        self.player_pieces = {}  # Store references to player piece widgets
+        self.squares = {}  # Store square widgets by position number
         
         self.setWindowTitle("Snakes And Ladders")
-        self.resize(500, 500)
+        self.resize(700, 600)
 
+        # Main layout
+        main_layout = QVBoxLayout()
+        self.setLayout(main_layout)
+        
+        # Control panel at top
+        control_panel = QHBoxLayout()
+        
+        self.turn_label = QLabel("Player 1's Turn")
+        self.turn_label.setStyleSheet("font-size: 18px; font-weight: bold; padding: 10px;")
+        control_panel.addWidget(self.turn_label)
+        
+        control_panel.addStretch()
+        
+        self.dice_label = QLabel("Roll: -")
+        self.dice_label.setStyleSheet("font-size: 18px; font-weight: bold; padding: 10px;")
+        control_panel.addWidget(self.dice_label)
+        
+        self.roll_button = QPushButton("Roll Dice")
+        self.roll_button.setStyleSheet("font-size: 16px; padding: 10px 20px;")
+        self.roll_button.clicked.connect(self.handle_roll_dice)
+        control_panel.addWidget(self.roll_button)
+        
+        main_layout.addLayout(control_panel)
+        
+        # Game board
+        board_widget = QWidget()
         layout = QGridLayout()
         layout.setSpacing(0)
-        self.setLayout(layout)
+        board_widget.setLayout(layout)
+        main_layout.addWidget(board_widget)
+        
+        self.board_layout = layout
 
         for row in range(10):
             for col in range(10):
@@ -269,31 +302,94 @@ class GridApp(QWidget):
                 label.setStyleSheet("QLabel { color: navy; font-size: 14px; font-weight: bold; }")
                 
                 layout.addWidget(square, row, col)
-                
-                # Add player pieces to starting position (square 100)
-                if (row == 9 and col == 0):
-                    for player_num, color in self.player_config.items():
-                        piece = QFrame(square)
-                        piece.setStyleSheet(f"""
-                            QFrame {{
-                                background-color: {color.name()};
-                                border: 2px solid black;
-                                border-radius: 8px;
-                            }}
-                        """)
-                        piece.setFixedSize(18, 18)
-                        piece.move(6 + (player_num - 1) * 20, 36)
-                        piece.show()
-        
-        # Create and add the overlay for snakes and ladders
-        self.overlay = SnakesAndLaddersOverlay(self)
-        self.overlay.setGeometry(self.rect())
+                self.squares[count] = square  
+
+        if 1 in self.squares:
+            start_square = self.squares[1]
+            for player_num, color in self.player_config.items():
+                piece = QFrame(start_square)
+                piece.setStyleSheet(f"""
+                    QFrame {{
+                        background-color: {color.name()};
+                        border: 2px solid black;
+                        border-radius: 8px;
+                    }}
+                """)
+                piece.setFixedSize(18, 18)
+                piece.move(6 + (player_num - 1) * 20, 36)
+                piece.show()
+                self.player_pieces[player_num] = piece 
+
+        self.overlay = SnakesAndLaddersOverlay(board_widget)
+        self.overlay.setGeometry(board_widget.rect())
         self.overlay.raise_()
     
     def resizeEvent(self, event):
         """Update overlay size when window resizes"""
         super().resizeEvent(event)
-        self.overlay.setGeometry(self.rect())
+        if hasattr(self, 'overlay'):
+            board_widget = self.overlay.parent()
+            if board_widget:
+                self.overlay.setGeometry(board_widget.rect())
+    
+    def handle_roll_dice(self):
+        """Handle dice roll button click"""
+        dice_value = self.game.roll_dice()
+        self.dice_label.setText(f"Roll: {dice_value}")
+        
+        move_info = self.game.move_player(dice_value)
+        
+        self.move_player_piece(move_info['player'], move_info['to'])
+        
+        if move_info['snake_or_ladder'] == 'snake':
+            QMessageBox.information(self, "Snake!", 
+                f"Player {move_info['player']} hit a snake! Moved from {move_info['landed_on']} to {move_info['to']}")
+        elif move_info['snake_or_ladder'] == 'ladder':
+            QMessageBox.information(self, "Ladder!", 
+                f"Player {move_info['player']} climbed a ladder! Moved from {move_info['landed_on']} to {move_info['to']}")
+        elif move_info.get('blocked'):
+            QMessageBox.information(self, "Blocked!", 
+                f"Player {move_info['player']} needs exactly {100 - move_info['from']} to win!")
+        
+        if self.game.is_game_over():
+            winner = self.game.get_winner()
+            reply = QMessageBox.question(self, "Game Over!", 
+                f"Player {winner} wins!\n\nPlay again?",
+                QMessageBox.Yes | QMessageBox.No)
+            
+            if reply == QMessageBox.Yes:
+                self.reset_game()
+            else:
+                self.close()
+            return
+        
+        self.game.next_turn()
+        current_player = self.game.get_current_player()
+        self.turn_label.setText(f"Player {current_player}'s Turn")
+    
+    def move_player_piece(self, player_num, position):
+        """Move a player piece to the specified board position"""
+        if position == 0:
+            position = 1
+        
+        if position not in self.squares:
+            return
+        
+        piece = self.player_pieces[player_num]
+        target_square = self.squares[position]
+        
+        piece.setParent(target_square)
+        piece.move(6 + (player_num - 1) * 20, 36)
+        piece.show()
+    
+    def reset_game(self):
+        """Reset game to initial state"""
+        self.game.reset_game()
+        self.dice_label.setText("Roll: -")
+        self.turn_label.setText("Player 1's Turn")
+        
+        for player_num in self.player_pieces:
+            self.move_player_piece(player_num, 0)
 
 class SnakesAndLaddersApp(QWidget):
     """Main application that orchestrates the game flow"""
@@ -317,7 +413,7 @@ class SnakesAndLaddersApp(QWidget):
     def show_game_board(self):
         """Display the game board with player configuration"""
         self.game_board = GridApp(self.player_config)
-        self.game_board.showFullScreen()
+        self.game_board.show()
         self.close()
 
 
