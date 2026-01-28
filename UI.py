@@ -164,7 +164,7 @@ class SnakesAndLaddersOverlay(QWidget):
     
     def square_to_position(self, square_num):
         """Convert square number to grid position (row, col)"""
-        # Square 100 is at (0,9), Square 99 is at (0,8), etc.
+        # Square 100 is at (0,0), Square 99 is at (0,1), etc.
         row = (100 - square_num) // 10
         remainder = (100 - square_num) % 10
         
